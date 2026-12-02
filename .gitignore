@@ -1,2 +1,19 @@
 out/
 learning/
+# Python virtual environments
+.venv/
+.venv-1/
+__pycache__/
+
+# Compiled Go executable
+/contagion
+/contagion.exe
+
+# Preliminary benchmark outputs
+quick_results/
+quick_graphs/
+trial_results/
+
+# macOS files
+.DS_Store
+mac_partial_results/
