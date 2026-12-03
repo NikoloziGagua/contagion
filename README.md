@@ -400,42 +400,204 @@ results. Experiments not run yet are skipped.
 
 The generated graphs include execution time,
 speed-up, efficiency, weak scaling, Amdahl's law
-and algorithm comparisons.
+and algorithm comparisons. The final graphs are in
+graphs/, and the main ones are shown in section 11.
 
 ## 11. Results
 
-Final results will come from benchmark.py (results/)
-and graphs.py (graphs/).
+All results are in results/ and all graphs in
+graphs/. Machine: AMD Ryzen 7 6800H (8 cores,
+16 threads, 512 KiB L2 per core, 16 MiB L3) in
+WSL 2 with Go 1.26.8 and 7.4 GiB of RAM visible
+to WSL. Times are the median of 10 runs; the CSV
+files also give the minimum and maximum.
+Experiment 1 was run in an earlier session than
+experiments 2 to 6, on the same machine and code.
 
-Preliminary single runs, for reference only:
-1,000,000 agents, 100 steps, 10,000 infected at the
-start, on an AMD Ryzen 7 6800H (8 cores, 16 threads)
-in WSL 2 with Go 1.26.8.
+Every timed run gave the same fingerprint as the
+serial version with the same settings.
 
-| Version | Workers | Seconds | Absolute speed-up | Relative speed-up |
-|---|---|---|---|---|
-| Serial | 1 | 16.28 | 1.00 | |
-| Parallel | 1 | 16.48 | 0.99 | 1.00 |
-| Parallel | 4 | 5.31 | 3.07 | 3.10 |
-| Parallel | 8 | 3.25 | 5.01 | 5.07 |
-| Parallel | 16 | 2.26 | 7.21 | 7.29 |
+### The cache explains most of the results
 
-Every run gave the same fingerprint
-(a284eb0fbee2baaa).
+The serial version's cost per agent per step
+depends on whether the data fits in the cache:
 
-Points the final analysis should explain:
+| Agents | 500 | 5,000 | 10,000 | 100,000 | 1,000,000 |
+|---|---|---|---|---|---|
+| Data (agents + grid) | 42 KB | 420 KB | 0.84 MB | 8.4 MB | 84 MB |
+| Nanoseconds per agent per step | 50 | 51 | 52 | 63 | 113 |
 
-- Why 1 worker is slightly slower than the serial
-  version (barriers, atomic adds).
-- Why speed-up grows more slowly past 8 workers
-  (8 physical cores, 16 threads that share them,
-  and memory bandwidth).
-- How much time workers lose waiting at barriers,
-  and the work only worker 0 does each step.
-- Why small populations gain little or even slow
-  down with more workers (experiment 3).
-- How much the serial grid costs (experiment 5,
-  Amdahl's law).
+Each agent needs about 84 bytes: 2 x 32 bytes for
+the two copies of the population and about 20
+bytes of grid. Up to 100,000 agents the data fits
+in the L3 cache. At 1,000,000 it does not, so every
+step goes to RAM and each agent costs about twice
+as much.
+
+### Experiment 1: main speed-up (1,000,000 agents)
+
+| Version | Workers | Median (s) | Absolute speed-up | Relative speed-up | Relative efficiency |
+|---|---|---|---|---|---|
+| Serial | 1 | 11.318 | 1.00 | | |
+| Parallel | 1 | 11.104 | 1.02 | 1.00 | 1.00 |
+| Parallel | 2 | 5.356 | 2.11 | 2.07 | 1.04 |
+| Parallel | 4 | 2.905 | 3.90 | 3.82 | 0.96 |
+| Parallel | 6 | 2.244 | 5.04 | 4.95 | 0.82 |
+| Parallel | 8 | 2.042 | 5.54 | 5.44 | 0.68 |
+| Parallel | 10 | 1.981 | 5.71 | 5.61 | 0.56 |
+| Parallel | 12 | 1.809 | 6.26 | 6.14 | 0.51 |
+| Parallel | 14 | 1.721 | 6.58 | 6.45 | 0.46 |
+| Parallel | 16 | 2.343 | 4.83 | 4.74 | 0.30 |
+
+![Speed-up with 1,000,000 agents](graphs/experiment_1_1000000_speedup.png)
+
+- Scaling is almost perfect up to 4 workers.
+- 1 parallel worker is as fast as serial. The
+  difference is within the noise (serial runs
+  ranged from 10.5 to 14.0 s). The parallel version
+  pays for barriers and atomic adds, but counts S, I
+  and R while updating, where the serial version
+  makes an extra pass over every agent.
+- Efficiency falls from 6 workers on, and gains are
+  small past 8:
+  - the data is far bigger than the cache, and all
+    cores share the same memory bandwidth;
+  - past 8 workers, two workers share each physical
+    core;
+  - the clock is lower when many cores are busy.
+- The Karp-Flatt metric (the serial fraction
+  estimated from the speed-up) grows from 0.016 at
+  4 workers to 0.067 at 8 and 0.090 at 14. A fixed
+  serial part would keep it constant, so the losses
+  come from overheads that grow with the number of
+  workers, not from code that runs serially.
+- 16 workers was slower than 14. In experiments 2
+  and 5, run in a later session, 16 workers was the
+  fastest, so this was most likely interference in
+  that session. With all 16 logical CPUs busy, any
+  pause of one worker holds up all the others at
+  the next barrier.
+
+### Experiment 2: medium population (100,000 agents)
+
+| Workers | Serial | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|---|
+| Median (s) | 0.634 | 0.647 | 0.440 | 0.269 | 0.186 | 0.174 | 0.164 |
+| Absolute speed-up | 1.00 | 0.98 | 1.44 | 2.36 | 3.41 | 3.65 | 3.86 |
+
+The best speed-up is 3.9x, against 6.6x with
+1,000,000 agents. Compared with ideal (serial time
+/ workers), every worker count loses about the same
+1 ms per step. A fixed cost per step acts like a
+serial part (Karp-Flatt is a steady 0.19 to 0.20
+from 6 workers on). That is about 20% of a 6 ms
+step here, but only about 1% of a 113 ms step with
+1,000,000 agents. Our best explanation is the cost
+of waking workers at the 7 barriers per step: Go
+puts a goroutine's thread to sleep when it waits
+for more than a moment, and waking it again is
+slow, especially inside a virtual machine. We have
+not measured this directly.
+
+### Experiment 3: small populations
+
+| Agents | Serial | 1 worker | 2 | 4 | 8 | 16 |
+|---|---|---|---|---|---|---|
+| 500: median (ms) | 2.5 | 3.3 | 3.6 | 6.3 | 6.1 | 8.0 |
+| 500: absolute speed-up | 1.00 | 0.77 | 0.70 | 0.40 | 0.41 | 0.32 |
+| 10,000: median (ms) | 52 | 54 | 60 | 44 | 35 | 33 |
+| 10,000: absolute speed-up | 1.00 | 0.98 | 0.87 | 1.18 | 1.48 | 1.58 |
+
+With 500 agents the parallel version is always
+slower than serial, and gets slower with every
+worker added. A step has about 25 microseconds of
+real work, but 7 barriers. With 10,000 agents it
+needs 4 workers to beat serial, and reaches 1.6x.
+Parallelism only pays off when each step has much
+more work than the synchronisation costs.
+
+### Experiment 4: weak scaling (62,500 agents per worker)
+
+| Workers | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|
+| Agents | 62,500 | 125,000 | 250,000 | 500,000 | 750,000 | 1,000,000 |
+| Median (s) | 0.359 | 0.546 | 0.668 | 0.953 | 1.313 | 1.770 |
+| Weak scaling efficiency | 1.00 | 0.66 | 0.54 | 0.38 | 0.27 | 0.20 |
+
+![Weak scaling](graphs/experiment_4_weak_scaling.png)
+
+Perfect weak scaling would keep the time at
+0.36 s. The work per worker stays the same, but the
+total data grows from about 5 MB, which fits in the
+cache, to 84 MB, which does not. The cache and the
+memory bandwidth are shared by all cores and do not
+grow with the workers. One machine cannot weak-scale
+a memory-bound program the way a cluster, where each
+worker brings its own memory, could.
+
+### Experiment 5: Amdahl's law (serial grid, 1,000,000 agents)
+
+| Workers | Serial | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---|---|---|---|---|---|---|
+| Median (s) | 11.416 | 12.462 | 6.956 | 4.926 | 2.969 | 2.686 | 2.553 |
+| Absolute speed-up | 1.00 | 0.92 | 1.64 | 2.32 | 3.84 | 4.25 | 4.47 |
+| Relative speed-up | | 1.00 | 1.79 | 2.53 | 4.20 | 4.64 | 4.88 |
+
+![Amdahl's law](graphs/experiment_5_amdahl.png)
+
+With one worker building the grid while the others
+wait, the speed-up levels off at about 4.5x,
+against 6.6x with the parallel grid. Here the
+Karp-Flatt metric settles at a steady 0.13 to 0.15
+from 8 workers on, which is what a fixed serial
+fraction looks like. Amdahl's law with a serial
+fraction of 0.15 predicts 1 / (0.15 + 0.85 / 16) =
+4.9x at 16 workers; we measured 4.88x. No number of
+workers could pass 1 / 0.15, about 6.7x. Building
+the grid in parallel removes that limit.
+
+Experiment 5's runs varied more (1 worker: 11.3 to
+15.2 s), so comparisons between experiments 1 and 5
+include some noise between sessions.
+
+### Experiment 6: naive versus optimised serial
+
+| Agents | 500 | 2,000 | 5,000 |
+|---|---|---|---|
+| Grid (s) | 0.0026 | 0.0102 | 0.0255 |
+| Naive (s) | 0.0208 | 0.3198 | 2.0559 |
+| Grid speed-up | 8.1x | 31.3x | 80.7x |
+
+![Naive versus grid](graphs/experiment_6_algorithm.png)
+
+The naive version grows with the square of the
+population: 4 times the agents took 15.4 times as
+long, and 2.5 times the agents took 6.4 times as
+long. The grid version grows in line with the
+population. At 5,000 agents the better algorithm
+already gives 81x, while parallelism gives at most
+6.6x on this machine. Both are needed to make
+1,000,000 agents practical.
+
+### Summary
+
+- On 1,000,000 agents the parallel version is 3.9x
+  faster than serial on 4 workers and 6.6x on 14,
+  with identical results.
+- Its limits are memory bandwidth and the cache,
+  only 8 physical cores, and a fixed cost of 7
+  barriers per step, which dominates for small
+  populations.
+- Making part of each step serial caps the
+  speed-up exactly as Amdahl's law predicts.
+- The grid algorithm matters more than parallelism,
+  and the two together give the best result.
+
+Limitations: the benchmarks ran on a laptop inside
+a virtual machine (WSL 2), with one seed, and in a
+fixed order (serial first, then 1 to 16 workers),
+so heat or background load could affect later
+runs.
 
 ## 12. Libraries and Platform Issues
 
@@ -498,8 +660,8 @@ project requirements.
 - [x] Test all six benchmark experiments in quick mode
 - [x] Develop automated graph generation script
 - [x] Finalise simulation code
-- [ ] Complete full benchmark experiments
-- [ ] Analyse final performance results
+- [x] Complete full benchmark experiments
+- [x] Analyse final performance results
 - [ ] Complete project report
 - [ ] Prepare for project viva
 

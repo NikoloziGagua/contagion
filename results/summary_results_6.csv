@@ -1,0 +1,7 @@
+experiment,mode,workers,agents,steps,start_ill,seed,serial_grid,runs,median,min,max,absolute_speedup,relative_speedup,absolute_efficiency,relative_efficiency,weak_scaling_efficiency,algorithm_speedup
+6,serial,1,500,100,5,1,False,10,0.0025615,0.002428,0.002977,,,,,,8.117704470037088
+6,naive,1,500,100,5,1,False,10,0.0207935,0.020327,0.021805,,,,,,1.0
+6,serial,1,2000,100,20,1,False,10,0.0102235,0.009847,0.010816,,,,,,31.2768132244339
+6,naive,1,2000,100,20,1,False,10,0.3197585,0.316229,0.335195,,,,,,1.0
+6,serial,1,5000,100,50,1,False,10,0.025463,0.024707,0.025742,,,,,,80.74148764874523
+6,naive,1,5000,100,50,1,False,10,2.0559205,2.021006,2.153172,,,,,,1.0

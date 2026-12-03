@@ -1,0 +1,9 @@
+OS: Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43
+Architecture: x86_64
+CPU: AMD Ryzen 7 6800H with Radeon Graphics
+Logical CPUs: 16
+RAM: 7.4 GiB
+Go version: go version go1.26.8 linux/amd64
+Git commit: 53ce903568a618a998a7e741887b3ab5670582c9
+Runs per configuration: 10
+Quick mode: False
