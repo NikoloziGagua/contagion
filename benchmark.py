@@ -1,5 +1,20 @@
+"""Runs the Go simulation many times and records how long it takes.
+
+Six experiments compare the serial and parallel versions at different
+sizes and worker counts. Every run's fingerprint is checked against a
+serial run with the same settings, so a fast but wrong result can't
+slip into the numbers.
+
+Run from the project folder (on Windows, inside WSL):
+
+    python3 benchmark.py --quick          # check the script works
+    python3 benchmark.py                  # all six experiments
+    python3 benchmark.py --experiment 1   # just one experiment
+"""
+
 import argparse
 import csv
+import os
 import subprocess
 import statistics
 import platform
@@ -27,12 +42,13 @@ RUNS = 2 if args.quick else 10
 OUTPUT = Path("quick_results" if args.quick else "results")
 OUTPUT.mkdir(exist_ok=True)
 
-raw_results = []
-summary_results = []
-fingerprints = {}
+raw_results = []      # one row per run
+summary_results = []  # one row per configuration (median of its runs)
+fingerprints = {}     # the serial fingerprint for each set of settings
 
 
-# Execute the Go simulation
+# Run the Go program once and return its output line as a dictionary,
+# e.g. {"mode": "serial", "seconds": "14.6", "fingerprint": "65c1..."}
 def run_simulation(mode, workers, agents,
                    steps, start_ill, serial_grid=False):
 
@@ -69,12 +85,18 @@ def run_simulation(mode, workers, agents,
 
 # Check that matching simulation settings
 # produce identical fingerprints
-def verify_fingerprint(data, agents, steps, start_ill):
+def verify_fingerprint(data, mode, agents, steps, start_ill):
 
     key = (agents, steps, start_ill, SEED)
 
-    # Obtain a serial reference if one does not exist
+    # The first serial run for these settings is the reference, so no
+    # extra run is needed. Parallel-only experiments (weak scaling) get
+    # one extra serial run per setting.
     if key not in fingerprints:
+
+        if mode == "serial":
+            fingerprints[key] = data["fingerprint"]
+            return
 
         reference = run_simulation(
             "serial", 1, agents, steps, start_ill
@@ -109,7 +131,7 @@ def benchmark(experiment, mode, workers, agents,
         )
 
         verify_fingerprint(
-            data, agents, steps, start_ill
+            data, mode, agents, steps, start_ill
         )
 
         seconds = float(data["seconds"])
@@ -165,7 +187,10 @@ def benchmark(experiment, mode, workers, agents,
     return summary
 
 
-# Fixed population scaling experiment
+# Strong scaling: the same population with more and more workers.
+# Absolute speed-up = serial time / parallel time.
+# Relative speed-up = parallel time with 1 worker / parallel time.
+# Efficiency = speed-up / workers (1.0 would be perfect).
 def strong_scaling(experiment, agents, steps,
                    start_ill, serial_grid=False):
 
@@ -243,7 +268,8 @@ def experiment_three():
 
 
 # Experiment 4: Weak scaling
-# Keep the amount of work per worker constant
+# Keep the amount of work per worker constant: twice the workers get
+# twice the agents. Perfect scaling would keep the time flat.
 def experiment_four():
 
     agents_per_worker = (
@@ -270,7 +296,8 @@ def experiment_four():
 
 
 # Experiment 5: Amdahl's law
-# Enable the serial grid stage
+# Enable the serial grid stage: one worker builds the grid while the
+# others wait, so part of every step stays serial
 def experiment_five():
 
     agents = 1000 if args.quick else 1000000
@@ -283,6 +310,8 @@ def experiment_five():
 
 
 # Experiment 6: Algorithm comparison
+# The naive version checks every pair of agents, so it slows down much
+# faster than the grid version as the population grows
 def experiment_six():
 
     populations = (
@@ -325,6 +354,49 @@ def save_csv(filename, data):
         writer.writerows(data)
 
 
+# Find the CPU model and the amount of RAM.
+# Linux and WSL keep them in /proc; macOS answers through sysctl.
+def cpu_and_ram():
+
+    cpu = platform.processor() or "unknown"
+    ram = "unknown"
+
+    try:
+        with open("/proc/cpuinfo") as file:
+            for line in file:
+                if line.startswith("model name"):
+                    cpu = line.split(":", 1)[1].strip()
+                    break
+
+        with open("/proc/meminfo") as file:
+            for line in file:
+                if line.startswith("MemTotal"):
+                    kib = int(line.split()[1])
+                    ram = f"{kib / 1024 / 1024:.1f} GiB"
+                    break
+
+    except OSError:
+
+        # not Linux, so try the macOS way
+        try:
+            cpu = subprocess.check_output(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],
+                text=True
+            ).strip()
+
+            ram_bytes = int(subprocess.check_output(
+                ["sysctl", "-n", "hw.memsize"],
+                text=True
+            ))
+
+            ram = f"{ram_bytes / 1024 ** 3:.1f} GiB"
+
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            pass
+
+    return cpu, ram
+
+
 # Save machine information for the report
 def save_system_info():
 
@@ -338,16 +410,19 @@ def save_system_info():
         text=True
     ).strip()
 
+    cpu, ram = cpu_and_ram()
+
     with open(OUTPUT / "system_info.txt", "w") as file:
 
         file.write(f"OS: {platform.platform()}\n")
         file.write(f"Architecture: {platform.machine()}\n")
-        file.write(f"Processor: {platform.processor()}\n")
+        file.write(f"CPU: {cpu}\n")
+        file.write(f"Logical CPUs: {os.cpu_count()}\n")
+        file.write(f"RAM: {ram}\n")
         file.write(f"Go version: {go_version}\n")
         file.write(f"Git commit: {git_commit}\n")
         file.write(f"Runs per configuration: {RUNS}\n")
         file.write(f"Quick mode: {args.quick}\n")
-        file.write("CPU model and RAM: confirm manually\n")
 
 
 # Select experiments
