@@ -1,3 +1,6 @@
+// The parallel version: the same simulation split between several
+// worker goroutines that meet at barriers between the parts of a step.
+
 package sim
 
 import (
@@ -8,7 +11,8 @@ import (
 
 // slot holds one worker's totals, padded to a 64-byte cache line so
 // that workers saving their totals at the same time do not slow each
-// other down (false sharing).
+// other down (false sharing). Counts is 3 ints, 24 bytes, so 40 bytes
+// of padding fill the rest of the line.
 type slot struct {
 	Counts
 	_ [64 - 24]byte
@@ -36,8 +40,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 	agents := len(cur)
 	cells := len(grid.count)
 	barrier := NewBarrier(workers)
-	blockSums := make([]int32, workers)
-	totals := make([]slot, workers)
+	blockSums := make([]int32, workers) // infected agents in each worker's cells
+	totals := make([]slot, workers)     // each worker's S, I, R for the step
 
 	counts := make([]Counts, 0, s.Steps+1)
 	counts = append(counts, CountAgents(cur))
@@ -48,7 +52,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 
 	start := time.Now()
 
-	// one worker's whole run
+	// one worker's whole run. Worker w always handles the same block of
+	// agents (lo to hi) and the same block of grid cells, for every step.
 	work := func(w int) {
 		lo, hi := share(agents, workers, w)
 		cellLo, cellHi := share(cells, workers, w)
@@ -64,6 +69,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 			clear(grid.count[cellLo:cellHi])
 			barrier.Wait()
 
+			// the Amdahl's law experiment: worker 0 builds the whole grid
+			// on its own while everyone else waits at the barrier
 			if serialGrid {
 				if w == 0 {
 					grid.build(cur, next)
@@ -71,7 +78,9 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 
 				barrier.Wait()
 			} else {
-				// phase 2: find my infected agents' cells and count them
+				// phase 2: find my infected agents' cells and count them.
+				// Two workers can have agents in the same cell, so the
+				// count goes up with an atomic add that can't lose one.
 				for i := lo; i < hi; i++ {
 					if cur[i].Status == Infected {
 						c := grid.cellOf(next[i].X, next[i].Y)
@@ -91,7 +100,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 				blockSums[w] = sum
 				barrier.Wait()
 
-				// phase 4: work out where each of my cells starts
+				// phase 4: work out where each of my cells starts. My
+				// cells come after the cells of every worker before me.
 				var base int32
 				for _, n := range blockSums[:w] {
 					base += n
@@ -109,7 +119,9 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 
 				barrier.Wait()
 
-				// phase 5: place my infected agents in their cells
+				// phase 5: place my infected agents in their cells. The
+				// atomic add hands every agent its own place, even when
+				// two workers fill the same cell at once.
 				for i := lo; i < hi; i++ {
 					if cur[i].Status == Infected {
 						place := atomic.AddInt32(&grid.cursor[grid.cell[i]], 1) - 1
@@ -159,6 +171,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 		}
 	}
 
+	// start one goroutine per worker, then wait until all of them have
+	// finished every step
 	var wg sync.WaitGroup
 
 	for w := 0; w < workers; w++ {
@@ -176,7 +190,8 @@ func RunParallel(s Settings, workers int, serialGrid bool, observe Observer) Res
 }
 
 // share splits n items into parts nearly equal blocks and returns block
-// k as the range lo up to (not including) hi.
+// k as the range lo up to (not including) hi. Blocks differ in size by
+// at most one, and each block's hi is the next block's lo.
 func share(n, parts, k int) (lo, hi int) {
 	return k * n / parts, (k + 1) * n / parts
 }

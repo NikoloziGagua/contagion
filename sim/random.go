@@ -1,3 +1,7 @@
+// Random numbers for the simulation. They don't depend on the order
+// the agents are handled in, which is what lets the serial and
+// parallel versions give exactly the same result.
+
 package sim
 
 // What a random number is for. Each use gets its own number, so moving
@@ -23,6 +27,8 @@ func random(seed, step, agent, purpose uint64) float64 {
 	h = mix(h ^ agent)
 	h = mix(h ^ purpose)
 
+	// keep the top 53 bits (all a float64 can hold exactly) and divide
+	// by 2^53, which gives a number from 0 up to, but not including, 1
 	return float64(h>>11) / (1 << 53)
 }
 

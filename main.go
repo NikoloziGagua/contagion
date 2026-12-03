@@ -18,6 +18,7 @@ import (
 )
 
 func main() {
+	// the defaults shown in -h come from the article's settings
 	d := sim.Defaults()
 
 	// what to run
@@ -42,6 +43,7 @@ func main() {
 	csvPath := flag.String("csv", "", "save the totals per step to this CSV file")
 	frameEvery := flag.Int("frame-every", 0, "steps between GIF frames (0 = about 200 frames)")
 
+	// read what was typed on the command line into the variables above
 	flag.Parse()
 
 	s := sim.Settings{
@@ -56,10 +58,13 @@ func main() {
 		Seed:         *seed,
 	}
 
+	// no -world given: grow the world with the population, so bigger runs
+	// are just as crowded as the article's 500 agents
 	if s.WorldSize == 0 {
 		s.WorldSize = sim.DensityWorld(s.Agents)
 	}
 
+	// stop before running if a setting can't work
 	if err := s.Validate(); err != nil {
 		fail(err)
 	}
@@ -82,6 +87,7 @@ func main() {
 		observe = anim.Observe
 	}
 
+	// run the chosen version; used is the worker count we report
 	var r sim.Result
 	used := 1
 
@@ -108,11 +114,13 @@ func main() {
 
 	last := r.Counts[len(r.Counts)-1]
 
+	// one line of name=value pairs, which benchmark.py reads
 	fmt.Printf("mode=%s workers=%d agents=%d world=%.0f steps=%d seconds=%.6f "+
 		"S=%d I=%d R=%d peak=%d peak_step=%d fingerprint=%016x\n",
 		*mode, used, s.Agents, s.WorldSize, s.Steps, r.Elapsed.Seconds(),
 		last.S, last.I, last.R, peak, peakStep, sim.Fingerprint(r.Final))
 
+	// save whichever pictures and files were asked for
 	if anim != nil {
 		fmt.Println("note: seconds includes drawing the GIF; leave out -gif when timing")
 

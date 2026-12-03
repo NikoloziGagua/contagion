@@ -1,3 +1,6 @@
+// The rules of the model: where everyone starts, how they move each
+// step, and how they catch the disease and get better.
+
 package sim
 
 import "math"
@@ -28,6 +31,7 @@ func moveAgent(s *Settings, cur, next []Agent, i int, step uint64) {
 	a := cur[i]
 	id := uint64(i)
 
+	// turn 0..1 into -1..1, so agents can move left as well as right
 	dx := 2*random(s.Seed, step, id, drawMoveX) - 1
 	dy := 2*random(s.Seed, step, id, drawMoveY) - 1
 
@@ -57,9 +61,14 @@ func clamp(v, size float64) float64 {
 // An agent infected during this step therefore cannot infect anyone
 // until the next step, whatever order the agents are updated in. near
 // is the number of infected agents within the radius.
+//
+// moveAgent has already copied the agent into next, so anything not
+// changed here stays as it was. That is why recovered agents need no
+// case: they just stay recovered.
 func updateHealth(s *Settings, cur, next []Agent, i int, step uint64, near int) {
 	switch cur[i].Status {
 	case Infected:
+		// one step closer to getting better
 		next[i].Left = cur[i].Left - 1
 
 		if next[i].Left <= 0 {
@@ -68,10 +77,12 @@ func updateHealth(s *Settings, cur, next []Agent, i int, step uint64, near int) 
 		}
 
 	case Susceptible:
+		// nobody ill close by, so they can't catch it this step
 		if near == 0 {
 			return
 		}
 
+		// they catch it if the random number lands below the chance
 		roll := random(s.Seed, step, uint64(i), drawInfect)
 
 		if roll < catchChance(s.InfectChance, near) {

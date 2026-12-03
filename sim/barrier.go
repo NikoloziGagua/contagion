@@ -1,3 +1,6 @@
+// A barrier: the point where the parallel workers wait for each other
+// between the parts of a step.
+
 package sim
 
 import "sync"
@@ -36,6 +39,8 @@ func (b *Barrier) Wait() {
 	round := b.round
 	b.waiting++
 
+	// the last one to arrive resets the count for the next use and
+	// wakes everyone up
 	if b.waiting == b.parties {
 		b.waiting = 0
 		b.round++
@@ -44,6 +49,8 @@ func (b *Barrier) Wait() {
 		return
 	}
 
+	// everyone else sleeps (cond.Wait lets go of the lock while asleep)
+	// until the round has moved on
 	for round == b.round {
 		b.cond.Wait()
 	}

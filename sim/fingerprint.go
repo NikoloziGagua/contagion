@@ -1,3 +1,6 @@
+// A fingerprint of a run's final state, used to check that two runs
+// ended up exactly the same.
+
 package sim
 
 import (
@@ -14,11 +17,14 @@ func Fingerprint(agents []Agent) uint64 {
 
 	var buf [8]byte
 
+	// write feeds one 64-bit number into the hash as 8 bytes
 	write := func(v uint64) {
 		binary.LittleEndian.PutUint64(buf[:], v)
 		h.Write(buf[:])
 	}
 
+	// Float64bits gives the exact bits of a position, so even the
+	// smallest difference changes the fingerprint
 	for i := range agents {
 		write(math.Float64bits(agents[i].X))
 		write(math.Float64bits(agents[i].Y))

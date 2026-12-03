@@ -1,3 +1,9 @@
+// Tests that the three versions agree, that the model behaves sensibly,
+// and that the barrier really holds everyone back. Run with:
+//
+//	go test ./sim
+//	go test -race ./sim
+
 package sim
 
 import (
@@ -24,6 +30,7 @@ func same(a, b Result) bool {
 		Fingerprint(a.Final) == Fingerprint(b.Final)
 }
 
+// The grid must find exactly the same neighbours as checking everyone.
 func TestGridMatchesEveryPair(t *testing.T) {
 	for seed := uint64(1); seed <= 5; seed++ {
 		s := small(seed)
@@ -34,6 +41,8 @@ func TestGridMatchesEveryPair(t *testing.T) {
 	}
 }
 
+// Every worker count, with and without the serial grid, must give the
+// same result as the serial version.
 func TestParallelMatchesSerial(t *testing.T) {
 	for seed := uint64(1); seed <= 3; seed++ {
 		s := small(seed)
@@ -52,6 +61,7 @@ func TestParallelMatchesSerial(t *testing.T) {
 	}
 }
 
+// Some workers get no agents at all here, and it must still work.
 func TestMoreWorkersThanAgents(t *testing.T) {
 	s := small(1)
 	s.Agents = 5
@@ -62,6 +72,7 @@ func TestMoreWorkersThanAgents(t *testing.T) {
 	}
 }
 
+// The same seed must always give the same run.
 func TestRunIsRepeatable(t *testing.T) {
 	s := small(4)
 
@@ -70,6 +81,7 @@ func TestRunIsRepeatable(t *testing.T) {
 	}
 }
 
+// Nobody goes missing: S + I + R is the whole population at every step.
 func TestEveryoneIsCounted(t *testing.T) {
 	s := small(2)
 
@@ -80,6 +92,8 @@ func TestEveryoneIsCounted(t *testing.T) {
 	}
 }
 
+// With an infection chance of 0, only the people ill at the start ever
+// have it.
 func TestNoSpreadWithZeroChance(t *testing.T) {
 	s := small(3)
 	s.InfectChance = 0
@@ -93,6 +107,8 @@ func TestNoSpreadWithZeroChance(t *testing.T) {
 	}
 }
 
+// With the article's settings, the disease reaches a good part of the
+// population.
 func TestOutbreakSpreads(t *testing.T) {
 	r := RunSerial(Defaults(), nil)
 	last := r.Counts[len(r.Counts)-1]
@@ -102,6 +118,8 @@ func TestOutbreakSpreads(t *testing.T) {
 	}
 }
 
+// Someone ill at the start is still ill after StepsIll - 1 steps and
+// recovered after StepsIll steps.
 func TestRecoveryTakesStepsIll(t *testing.T) {
 	s := small(1)
 	s.InfectChance = 0
@@ -115,6 +133,8 @@ func TestRecoveryTakesStepsIll(t *testing.T) {
 	}
 }
 
+// Nobody may leave the barrier before everyone has arrived, round
+// after round.
 func TestBarrierHoldsEveryoneBack(t *testing.T) {
 	const parties, rounds = 8, 200
 

@@ -1,3 +1,5 @@
+// The SVG chart and the CSV file of the totals at every step.
+
 package render
 
 import (
@@ -9,8 +11,10 @@ import (
 )
 
 // WriteCurve saves an SVG line chart of the healthy, infected and
-// recovered totals at every step.
+// recovered totals at every step. The SVG is written as plain text, so
+// no drawing library is needed.
 func WriteCurve(path string, counts []sim.Counts, agents int) error {
+	// the chart size and the margins around the plot area, in pixels
 	const (
 		width, height = 720, 400
 		left, right   = 72.0, 24.0
@@ -21,6 +25,8 @@ func WriteCurve(path string, counts []sim.Counts, agents int) error {
 
 	steps := max(len(counts)-1, 1)
 
+	// x and y turn a step and a number of people into a point on the
+	// chart. y is flipped, because in SVG y grows downwards.
 	x := func(step int) float64 {
 		return left + float64(step)/float64(steps)*plotW
 	}
@@ -29,6 +35,7 @@ func WriteCurve(path string, counts []sim.Counts, agents int) error {
 		return top + plotH - float64(people)/float64(agents)*plotH
 	}
 
+	// build the whole file in memory, then write it in one go
 	var b strings.Builder
 
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" `+
@@ -91,7 +98,8 @@ func WriteCurve(path string, counts []sim.Counts, agents int) error {
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 
-// WriteCSV saves the totals at every step as comma-separated values.
+// WriteCSV saves the totals at every step as comma-separated values,
+// one row per step, so they can be opened in a spreadsheet.
 func WriteCSV(path string, counts []sim.Counts) error {
 	var b strings.Builder
 

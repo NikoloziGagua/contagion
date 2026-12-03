@@ -43,12 +43,15 @@ func Defaults() Settings {
 }
 
 // DensityWorld returns the world size that keeps the article's density
-// (500 agents per 500 x 500) for any number of agents.
+// (500 agents per 500 x 500) for any number of agents. The area grows
+// with the agents, so the side grows with the square root: 4 times the
+// agents gives a world twice as wide.
 func DensityWorld(agents int) float64 {
 	return 500 * math.Sqrt(float64(agents)/500)
 }
 
-// Validate returns an error for the first setting that cannot work.
+// Validate returns an error for the first setting that cannot work, or
+// nil if they are all fine. main calls it before every run.
 func (s Settings) Validate() error {
 	switch {
 	case s.Agents < 1:

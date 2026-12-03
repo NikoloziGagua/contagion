@@ -1,3 +1,6 @@
+// The serial versions: the whole simulation on one goroutine, with or
+// without the grid.
+
 package sim
 
 import "time"
@@ -32,6 +35,8 @@ func RunNaive(s Settings, observe Observer) Result {
 // Each step: move everyone into next, find who is near whom, update
 // health from cur into next, then swap cur and next.
 func runSerial(s Settings, useGrid bool, observe Observer) Result {
+	// cur is the state at the start of a step, next is where the new
+	// state is written; they swap at the end of every step
 	cur := NewPopulation(s)
 	next := make([]Agent, len(cur))
 	grid := newGrid(&s)
@@ -44,19 +49,23 @@ func runSerial(s Settings, useGrid bool, observe Observer) Result {
 		observe(0, cur)
 	}
 
+	// the clock starts after the setup, so only the steps are timed
 	start := time.Now()
 
 	for step := 1; step <= s.Steps; step++ {
 		t := uint64(step)
 
+		// everyone moves
 		for i := range cur {
 			moveAgent(&s, cur, next, i, t)
 		}
 
+		// sort the infected agents into cells by their new positions
 		if useGrid {
 			grid.build(cur, next)
 		}
 
+		// healthy people may catch it, ill people get closer to better
 		for i := range cur {
 			near := 0
 
@@ -71,6 +80,7 @@ func runSerial(s Settings, useGrid bool, observe Observer) Result {
 			updateHealth(&s, cur, next, i, t, near)
 		}
 
+		// the new state becomes the current one for the next step
 		cur, next = next, cur
 		counts = append(counts, CountAgents(cur))
 

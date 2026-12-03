@@ -1,3 +1,6 @@
+// The grid: a quick way to find the ill people near someone without
+// checking the whole population.
+
 package sim
 
 import "math"
@@ -46,8 +49,10 @@ func newGrid(s *Settings) *Grid {
 	}
 }
 
-// cellOf returns the cell that position (x, y) falls in.
+// cellOf returns the cell that position (x, y) falls in. Cells are
+// numbered row by row: cell = row * cols + column.
 func (g *Grid) cellOf(x, y float64) int {
+	// min keeps someone standing exactly on the far edge in the last cell
 	cx := min(int(x*g.scale), g.cols-1)
 	cy := min(int(y*g.scale), g.cols-1)
 
@@ -59,8 +64,12 @@ func (g *Grid) cellOf(x, y float64) int {
 // starts, then place each one. Who is infected comes from cur, the
 // start of the step; where they are comes from next, after the move.
 func (g *Grid) build(cur, next []Agent) {
+	// the lists are reused every step, and count is the only one built
+	// up with ++, so it has to start from zero
 	clear(g.count)
 
+	// pass 1: count the infected agents in each cell, and remember
+	// which cell each one is in for pass 3
 	for i := range next {
 		if cur[i].Status == Infected {
 			c := g.cellOf(next[i].X, next[i].Y)
@@ -69,6 +78,8 @@ func (g *Grid) build(cur, next []Agent) {
 		}
 	}
 
+	// pass 2: a running total says where each cell's agents begin in
+	// order. The extra last entry marks where the last cell ends.
 	var total int32
 
 	for c := range g.count {
@@ -79,6 +90,8 @@ func (g *Grid) build(cur, next []Agent) {
 
 	g.start[len(g.count)] = total
 
+	// pass 3: put each infected agent in the next free place of its
+	// cell, then move that cell's cursor on by one
 	for i := range next {
 		if cur[i].Status == Infected {
 			c := g.cell[i]
@@ -98,14 +111,18 @@ func (g *Grid) infectedNear(next []Agent, i int, r2 float64) int {
 
 	near := 0
 
+	// this cell and the 8 around it; max and min stop at the edge of
+	// the world, so a corner cell only checks 4
 	for ny := max(cy-1, 0); ny <= min(cy+1, g.cols-1); ny++ {
 		for nx := max(cx-1, 0); nx <= min(cx+1, g.cols-1); nx++ {
 			c := ny*g.cols + nx
 
+			// the infected agents in cell c (none if the cell is empty)
 			for _, j := range g.order[g.start[c]:g.start[c+1]] {
 				dx := next[j].X - x
 				dy := next[j].Y - y
 
+				// compare squared distances, so no square root is needed
 				if dx*dx+dy*dy < r2 {
 					near++
 				}

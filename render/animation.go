@@ -52,12 +52,15 @@ func NewAnimation(size int, world float64, every int) *Animation {
 // Observe draws a frame. It matches sim.Observer, so it can be passed
 // straight to a run.
 func (a *Animation) Observe(step int, agents []sim.Agent) {
+	// skip the steps between frames
 	if step%a.every != 0 {
 		return
 	}
 
+	// the picture of the world, plus the bar underneath
 	img := image.NewPaletted(image.Rect(0, 0, a.size, a.size+barHeight), palette)
 
+	// with lots of agents, big dots would cover the whole picture
 	dot := 4
 	if len(agents) > 5000 {
 		dot = 1
@@ -78,12 +81,14 @@ func (a *Animation) Observe(step int, agents []sim.Agent) {
 
 	a.drawBar(img, sim.CountAgents(agents), len(agents))
 
+	// GIF delays are in hundredths of a second, so 4 = 0.04 s per frame
 	a.frames = append(a.frames, img)
 	a.delays = append(a.delays, 4)
 }
 
 // drawDot paints one agent as a square of side dot.
 func (a *Animation) drawDot(img *image.Paletted, ag sim.Agent, dot int) {
+	// world position to pixel, with the dot centred on the agent
 	scale := float64(a.size) / a.world
 	px := int(ag.X*scale) - dot/2
 	py := int(ag.Y*scale) - dot/2
@@ -97,6 +102,7 @@ func (a *Animation) drawDot(img *image.Paletted, ag sim.Agent, dot int) {
 		paint = paintImmune
 	}
 
+	// max and min stop a dot on the edge from going outside the picture
 	for y := max(py, 0); y < min(py+dot, a.size); y++ {
 		for x := max(px, 0); x < min(px+dot, a.size); x++ {
 			img.SetColorIndex(x, y, paint)
@@ -107,6 +113,7 @@ func (a *Animation) drawDot(img *image.Paletted, ag sim.Agent, dot int) {
 // drawBar paints the strip under the frame: healthy, then infected,
 // then recovered, each as wide as its share of the population.
 func (a *Animation) drawBar(img *image.Paletted, c sim.Counts, total int) {
+	// where the healthy part ends and where the infected part ends
 	edgeS := c.S * a.size / total
 	edgeI := (c.S + c.I) * a.size / total
 

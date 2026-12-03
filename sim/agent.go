@@ -1,3 +1,6 @@
+// The people in the simulation, their three health states, and how we
+// count how many people are in each state.
+
 package sim
 
 // Health is an agent's disease state.
@@ -22,7 +25,9 @@ type Counts struct {
 	S, I, R int
 }
 
-// add counts one agent with health h.
+// add adds one agent with health h to the right total. Both
+// CountAgents and the parallel workers use it, so they always count
+// the same way.
 func (c *Counts) add(h Health) {
 	switch h {
 	case Susceptible:
