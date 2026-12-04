@@ -2,17 +2,17 @@
 
 ## 1. Licence
 
+Released under the MIT License: see
+[LICENSE.md](LICENSE.md).
+
 Developed for educational purposes as part of the
 Concurrent Development module at SETU.
-
-The final software licence is to be agreed by the
-project team.
 
 ## 2. Authors
 
 - Emma Saliu
 - Nikolozi Gagua
-- Lasha
+- Lasha Japaridze
 
 ## 3. Project Overview
 
@@ -247,6 +247,11 @@ then place each agent.
 | sim/sim_test.go | Correctness tests |
 | render/animation.go | The GIF animation |
 | render/curve.go | The SVG chart and the CSV file |
+
+Every function has a comment explaining what it
+does. [docs/API.md](docs/API.md) collects them all,
+generated with `go doc -all -u ./sim` (and the same
+for `./render` and the command).
 
 ## 8. Testing and Correctness
 
@@ -643,6 +648,8 @@ project requirements.
 | run.gif | Animation of a run with the default settings |
 | curve.svg | Chart of the same run |
 | README.md | Project documentation |
+| LICENSE.md | MIT licence |
+| docs/API.md | Code documentation: every package, type and function, generated from the code comments with go doc |
 | .gitignore | Files excluded from version control |
 | .gitattributes | Git file handling configuration |
 | results/ | Final benchmark CSV files |
